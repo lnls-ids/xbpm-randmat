@@ -1,8 +1,9 @@
 #include "prm_def.h"
 // #include "pcg_random.h"
 
-#include <errno.h>
+// #include <errno.h>
 #include <getopt.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,8 +19,8 @@ void parameters_initialize (xbpm_prm * prm)
     prm->nrand    =  10000;
     prm->beta     =    1.0;
     prm->step     =  1.e-5;
-    prm->roi_from =   -4.0;
-    prm->roi_to   =    4.0;
+    prm->roi_from =      0;
+    prm->roi_to   =      0;
     prm->nsites   =      0;
     strcpy(prm->datafile, "");
     strcpy(prm->matfile, "");
@@ -61,7 +62,7 @@ xbpm_prm parameters_read (int argc, char **argv)
             break;
         
         case 'f':                    /* ROI initial index. */
-            prm.roi_from = atof(optarg);
+            prm.roi_from = atoi(optarg);
             break;
             
         case 'h':  /* Help. */
@@ -85,7 +86,7 @@ xbpm_prm parameters_read (int argc, char **argv)
             break;
         
         case 'r':                    /* Number of random changes. */
-            prm.nrand = (int) atof(optarg);
+            prm.nrand = atoi(optarg);
             break;
 
         case 's':                    /* Step size. */
@@ -93,7 +94,7 @@ xbpm_prm parameters_read (int argc, char **argv)
             break;
 
         case 'u':                  /* ROI last index. */
-            prm.roi_to = atof(optarg);
+            prm.roi_to = atoi(optarg);
             break;
         
             
@@ -115,6 +116,18 @@ xbpm_prm parameters_read (int argc, char **argv)
         printf(" ERROR: number of sites not defined."
             " Use '-h' to see options. Aborting.\n");
         exit(-1);
+    } 
+    else if (prm.roi_from == 0 && prm.roi_to == 0 && prm.nsites != 0)
+    {
+        int nside = (int) (sqrt((double) prm.nsites) + 0.5);
+        if ((size_t) nside * (size_t) nside != prm.nsites)
+        {
+            printf(" WARNING: cannot auto-select ROI for non-square grid"
+                   " (%zu sites); use -f and -u.\n", prm.nsites);
+        }
+        int half  = nside / 2;
+        prm.roi_from = half - 1 < 0 ? 0 : half - 1;
+        prm.roi_to   = half + 1 < nside - 1 ? half + 1 : nside - 1;
     }
 
     return prm;

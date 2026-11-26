@@ -22,6 +22,17 @@ minmax min_and_max (const double * vv, size_t nn)
 }
 
 
+/* Find index of a value in an array. Returns -1 if not found. */
+size_t find_index(const double * arr, size_t n, double value)
+{
+    for (size_t ii = 0; ii < n; ii++)
+    {
+        if (arr[ii] == value)
+            return ii;
+    }
+    return (size_t)(-1);
+}
+
 /* Check if a site has been visited. Used for debugging.
  */
 int site_visited (size_t * idx, size_t ic, size_t ivisit)
@@ -57,17 +68,17 @@ void exchange_values(size_t * a, size_t * b)
  * positions given by the same index are correlated, namely, hh[i] and vv[i]
  * correspond to the same site.
  */
-size_t * index_order_by_position (double * hh, double * vv, size_t nsites)
+size_t * index_order_by_position(double * hh, double * vv, size_t nsites)
 {
-    double next_h, next_v;
-    size_t ic, jj, inext, icurr;
+    size_t ic, jj, imin, a, b;
     
     /* Initialize index array. */
     size_t * idx = calloc(nsites, sizeof(size_t));
     if (idx == NULL)
     {
         printf(" ERROR (index_order_by_position):"
-            " could not allocate memory for index array. Aborting.\n");
+               " could not allocate memory for index array."
+               " Aborting.\n");
         exit(-1);
     }
 
@@ -76,33 +87,23 @@ size_t * index_order_by_position (double * hh, double * vv, size_t nsites)
         idx[ic] = ic;
     }
 
-    /* Run through coordinate arrays. */
-    next_h = hh[0];
-    next_v = vv[0];
-    for (ic = 1; ic < nsites; ic++)
+    /* Selection sort by horizontal, then vertical positions, ascending. */
+    for (ic = 0; ic + 1 < nsites; ic++)
     {
-        icurr = ic;
-        next_h =  hh[ic];
-        next_v =  vv[ic];
-        // inext  = idx[ic];
+        imin = ic;
         for (jj = ic + 1; jj < nsites; jj++)
         {
-            inext = idx[jj];
-            /* Next horizontal coordinate is lesser than previous one. */
-            if (hh[inext] <= next_h)
+            a = idx[jj];
+            b = idx[imin];
+            if (hh[a] < hh[b] || (hh[a] == hh[b] && vv[a] < vv[b]))
             {
-                /* Next vertical coordinate is lesser than previous one. */
-                if (vv[inext] < next_v)  /* Guarantee no short circuit. */
-                {
-                    next_h = hh[inext];
-                    next_v = vv[inext];
-                    icurr = inext;
-                }
+                imin = jj;
             }
         }
         /* Rearrange order in index array. */
-        exchange_values(&idx[ic], &idx[icurr]);
+        exchange_values(&idx[ic], &idx[imin]);
     }
+
     return idx;
 }
 
@@ -113,23 +114,27 @@ roi_struct roi_indexation (const dataset * ds, xbpm_prm * prm)
 {
     size_t ord_idx, ii;
     size_t * roisite;
-    
+    double rfrom, rto;
+
     minmax mm_h = min_and_max(ds->nom_h, ds->nsites);
     minmax mm_v = min_and_max(ds->nom_v, ds->nsites);
-    if (prm->roi_from < mm_h.min || prm->roi_to > mm_h.max ||
-        prm->roi_from < mm_v.min || prm->roi_to > mm_v.max)
+    rfrom = ds->nom_h[prm->roi_from];
+    rto   = ds->nom_h[prm->roi_to];
+    if (rfrom < mm_h.min || rto > mm_h.max ||
+        rfrom < mm_v.min || rto > mm_v.max)
     {
         printf(" WARNING (roi_indexation): ROI interval [%.4lf, %.4lf]"
                " is out of bounds.\n"
                " Horizontal min/max = [%.4lf, %.4lf]\n"
                " Vertical   min/max = [%.4lf, %.4lf]\n",
-               prm->roi_from, prm->roi_to,
-               mm_h.min, mm_h.max, mm_v.min, mm_v.max);
+               rfrom, rto, mm_h.min, mm_h.max, mm_v.min, mm_v.max);
         printf("Reseting ROI to safety range:\n");
-        prm->roi_from = (mm_h.min < mm_v.min) ? mm_h.min : mm_v.min;
-        prm->roi_to   = (mm_h.max < mm_v.max) ? mm_h.max : mm_v.max;
-        printf(" New ROI interval = [%.4lf, %.4lf]\n",
-                prm->roi_from, prm->roi_to);
+        rfrom = (mm_h.min < mm_v.min) ? mm_h.min : mm_v.min;
+        rto   = (mm_h.max < mm_v.max) ? mm_h.max : mm_v.max;
+        prm->roi_from = find_index(ds->nom_h, ds->nsites, rfrom);
+        prm->roi_to   = find_index(ds->nom_h, ds->nsites, rto);
+        printf(" New ROI interval = [%.4lf, %.4lf]\t (indices: [%d, %d])",
+                rfrom, rto, prm->roi_from, prm->roi_to);
     }
 
     /* Initialize ROI structure. */
@@ -140,7 +145,8 @@ roi_struct roi_indexation (const dataset * ds, xbpm_prm * prm)
     if (roisite == NULL)
     {
         printf(" ERROR (roi_indexation):"
-            " could not allocate memory for ROI index array. Aborting.\n");
+               " could not allocate memory for ROI index array."
+               " Aborting.\n");
         exit(-1);
     }
 
@@ -153,13 +159,13 @@ roi_struct roi_indexation (const dataset * ds, xbpm_prm * prm)
 
         /* Horizontal range. If site is within horizontal interval,
          * check whether it is in vertical interval as well.*/
-        if (ds->nom_h[ord_idx] >= prm->roi_from && 
-            ds->nom_h[ord_idx] <= prm->roi_to)
+        if (ds->nom_h[ord_idx] >= rfrom && 
+            ds->nom_h[ord_idx] <= rto)
         {
             /* Vertical range. If site is within vertical interval, 
              * it is added to the ROI. */
-            if (ds->nom_v[ord_idx] >= prm->roi_from &&
-                ds->nom_v[ord_idx] <= prm->roi_to)
+            if (ds->nom_v[ord_idx] >= rfrom &&
+                ds->nom_v[ord_idx] <= rto)
             {
                 roisite[icount++] = ord_idx;
             }
@@ -167,10 +173,27 @@ roi_struct roi_indexation (const dataset * ds, xbpm_prm * prm)
     }
 
     roi.nsites = icount;
+    if (roi.nsites < 2)
+    {
+        printf(" WARNING (roi_indexation): ROI contains %zu site(s);"
+               " at least 2 are required to scale positions."
+               " Positions will be left unscaled.\n", roi.nsites);
+    }
     roi.idx = calloc(roi.nsites, sizeof(size_t));
     memcpy(roi.idx, roisite, roi.nsites * sizeof(size_t));
     free(roisite);
     return roi;
+}
+
+
+/* Normalize matrix by its first element. */
+void matrix_normalize(double * mat)
+{
+    double first = mat[0];
+    for (size_t ii = 0; ii < 16; ii++)
+    {
+        mat[ii] /= first;
+    }
 }
 
 
@@ -189,10 +212,11 @@ void matrix_read(char * matfile, double * mat)
         {
             printf(" WARNING (at matrix read) : could not read"
                 " from file %s at line (%zu)", matfile, ii);
-        }
-    }
+        }        
+    }    
+    matrix_normalize(mat);
     fclose(df);
-}
+}    
 
 
 /* Read data from file.
@@ -253,14 +277,13 @@ dataset data_read(xbpm_prm * prm)
         ds.nom_v[nsite] = atof(strtok_r(NULL, " ", &pd));
 
         ds.to[nsite]    = atof(strtok_r(NULL, " ", &pd));
-        ds.sto[nsite]   = atof(strtok_r(NULL, " ", &pd));
-        ds.ti[nsite]    = atof(strtok_r(NULL, " ", &pd));
-        ds.sti[nsite]   = atof(strtok_r(NULL, " ", &pd));
-
+        ds.ti[nsite]    = atof(strtok_r(NULL, " ", &pd));        
         ds.bi[nsite]    = atof(strtok_r(NULL, " ", &pd));
-        ds.sbi[nsite]   = atof(strtok_r(NULL, " ", &pd));
-
         ds.bo[nsite]    = atof(strtok_r(NULL, " ", &pd));
+        
+        ds.sto[nsite]   = atof(strtok_r(NULL, " ", &pd));
+        ds.sti[nsite]   = atof(strtok_r(NULL, " ", &pd));
+        ds.sbi[nsite]   = atof(strtok_r(NULL, " ", &pd));
         ds.sbo[nsite]   = atof(strtok_r(NULL, " ", &pd));
 
         nsite++;

@@ -12,10 +12,10 @@ typedef struct
     char matfile[256];          /* Suppression matrix file name.  */
     int nrand;                  /* Number of random trials.       */
     size_t nsites;              /* Number of sites in the grid.   */
-    double roi_from, roi_to;    /* Interval that defines the ROI. */
     double beta;                /* Inverse of temperature.        */
     double step;                /* Random step size.              */
     char outfile[256];          /* Output file name.              */
+    int roi_from, roi_to;       /* Interval indices defining ROI. */
 } xbpm_prm;
 
 
@@ -24,7 +24,7 @@ typedef struct
 typedef struct
 {
     size_t * idx;               /* Pointer for ROI sites's indices.   */
-    size_t   nsites;           /* Actual number of sites in the ROI. */
+    size_t   nsites;            /* Actual number of sites in the ROI. */
 } roi_struct;
 
 
@@ -51,6 +51,7 @@ typedef struct
 typedef struct 
 {
     double k, delta;
+    int    valid;
 } kdelta;
 
 /* Random walk statistics.

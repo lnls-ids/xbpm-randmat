@@ -77,8 +77,13 @@ uint64_t seed_get()
 
 /* Perform random walk to optimize suppression matrix.
  */
-rw_stats random_walk(dataset * ds, xbpm_prm * prm, double * supmat,
-                   double * pos_h, double * pos_v)
+rw_stats random_walk(
+    dataset  * ds,
+    xbpm_prm * prm,
+    double   * supmat,
+    double   * pos_h,
+    double   * pos_v
+)
 {
     /* Counters. */
     size_t ii = 0;
@@ -157,9 +162,10 @@ rw_stats random_walk(dataset * ds, xbpm_prm * prm, double * supmat,
         }
         
         /* If the scaling failed, reject change. */
-        if (kd.k == 1.0) 
+        if (!kd.valid)
         {
-            printf("\n");
+            /* Reject change if scaling failed. */
+            supmat[isite] = oldval;
             continue;
         }
            
@@ -177,10 +183,10 @@ rw_stats random_walk(dataset * ds, xbpm_prm * prm, double * supmat,
         if (pcg_double() <= prob)
         {
             /* If change is accomplished, copy state values 
-             * to former variables and reduce temperature. */
-            chi2 = chi2_aft;
-            chi2_h = chi2_h_aft;
-            chi2_v = chi2_v_aft;
+             * to former variables. */
+            chi2       = chi2_aft;
+            chi2_h     = chi2_h_aft;
+            chi2_v     = chi2_v_aft;
             old_accept = accept;
             accept++;
         }
@@ -188,9 +194,9 @@ rw_stats random_walk(dataset * ds, xbpm_prm * prm, double * supmat,
         {
             /* If change is rejected, restore former value. */
             supmat[isite] = oldval;
-            chi2_aft = chi2;
-            chi2_h_aft = chi2_h;
-            chi2_v_aft = chi2_v;
+            chi2_aft      = chi2;
+            chi2_h_aft    = chi2_h;
+            chi2_v_aft    = chi2_v;
         }
 
         /* Decide whether to decrease temperature. */
@@ -198,9 +204,7 @@ rw_stats random_walk(dataset * ds, xbpm_prm * prm, double * supmat,
         {
             daccept = (double)(accept - old_accept) / ACCEPT_CHECK_INTERVAL;
             if (daccept < 0.1)
-            {
                 beta *= 1.01;
-            }
             old_accept = accept;
 
             /* Reduce step size based on acceptance rate. */

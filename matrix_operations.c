@@ -104,8 +104,11 @@ double vector_sum(const double *mA, const size_t nn)
  * column matrix mB, indexed by roi->idx. The ROI skips
  * certain elements.
  */
-double roi_dot_product(const double *mA, const double *mB,
-                       const roi_struct * roi)
+double roi_dot_product(
+    const double *mA,
+    const double *mB,
+    const roi_struct * roi
+)
 {
     double dprod = 0.0;
     size_t idx;
